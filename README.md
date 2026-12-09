@@ -22,9 +22,10 @@ Otros comandos:
 
 Requisitos: JDK 17 o superior y el SDK de Android (plataforma 36). La ruta del SDK va en `local.properties`.
 
-## Modo desarrollo (activo ahora)
+## Modo desarrollo (apagado desde la 1.0.8)
 
-En `app/build.gradle.kts` está `MODO_DESARROLLO = true`. Mientras siga así:
+Desde la 1.0.8 `MODO_DESARROLLO` está en `false`: la app guarda en el celular y empieza vacía.
+Si se vuelve a poner en `true` en `app/build.gradle.kts`:
 
 - La app **no guarda nada**: la base vive en memoria, arranca con 12 clientes de ejemplo y se reinicia al cerrar la app.
 - No se conecta a la nube aunque exista `nube.properties`.

@@ -34,14 +34,14 @@ android {
         minSdk = 26
         targetSdk = 36
         // Para publicar: subir los dos. versionCode siempre aumenta de uno en uno.
-        versionCode = (findProperty("vc") as String?)?.toInt() ?: 8
-        versionName = (findProperty("vn") as String?) ?: "1.0.7"
+        versionCode = (findProperty("vc") as String?)?.toInt() ?: 9
+        versionName = (findProperty("vn") as String?) ?: "1.0.8"
         buildConfigField("String", "ACTUALIZACIONES_URL", "\"$fuenteActualizaciones\"")
         manifestPlaceholders["textoClaro"] = (fuentePrueba != null).toString()
         // MODO DESARROLLO: mientras sea true la app NO guarda nada. Los datos viven en memoria,
         // arrancan con los clientes de ejemplo y se pierden al cerrar. Tampoco se conecta a la nube.
         // Poner en false cuando se conecte la base de datos definitiva.
-        buildConfigField("boolean", "MODO_DESARROLLO", "true")
+        buildConfigField("boolean", "MODO_DESARROLLO", "false")
         buildConfigField("String", "SUPABASE_URL", "\"${nube.getProperty("SUPABASE_URL", "").trim()}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${nube.getProperty("SUPABASE_ANON_KEY", "").trim()}\"")
     }
