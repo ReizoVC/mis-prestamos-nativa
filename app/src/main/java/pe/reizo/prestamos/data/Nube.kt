@@ -33,7 +33,9 @@ private class Respuesta(val codigo: Int, val cuerpo: String)
 class Nube(ctx: Context, private val db: BaseDatos, private val ambito: CoroutineScope) {
     private val url = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
     private val llave = BuildConfig.SUPABASE_ANON_KEY.trim()
-    val configurada = !BuildConfig.MODO_DESARROLLO && url.isNotEmpty() && llave.isNotEmpty()
+    private val correo = BuildConfig.SUPABASE_CORREO.trim()
+    private val clave = BuildConfig.SUPABASE_CLAVE
+    val configurada = !BuildConfig.MODO_DESARROLLO && url.isNotEmpty() && llave.isNotEmpty() && correo.isNotEmpty() && clave.isNotEmpty()
 
     private val prefs = ctx.getSharedPreferences("nube", Context.MODE_PRIVATE)
     private val t = db.tablas()
@@ -41,7 +43,6 @@ class Nube(ctx: Context, private val db: BaseDatos, private val ambito: Coroutin
     private var espera: Job? = null
     lateinit var repo: Repo
 
-    val conSesion = MutableStateFlow(prefs.getString("refresh", null) != null)
     val estado = MutableStateFlow(if (configurada) EstadoNube.OK else EstadoNube.SOLO_LOCAL)
     val ultima = MutableStateFlow(prefs.getLong("ultima", 0L))
 
@@ -57,39 +58,17 @@ class Nube(ctx: Context, private val db: BaseDatos, private val ambito: Coroutin
 
     /** Pide una sincronización. Espera un momento para juntar varios cambios seguidos. */
     fun pedir(demora: Long = 2000) {
-        if (!configurada || !conSesion.value) return
+        if (!configurada) return
         espera?.cancel()
         espera = ambito.launch { delay(demora); sincronizar() }
     }
 
-    /** Devuelve null si entró, o el mensaje de error. */
-    suspend fun iniciarSesion(correo: String, clave: String): String? = withContext(Dispatchers.IO) {
-        try {
-            val cuerpo = JSONObject().put("email", correo.trim()).put("password", clave).toString()
-            val r = http("POST", "/auth/v1/token?grant_type=password", cuerpo, null)
-            if (r.codigo == 200) {
-                guardarSesion(JSONObject(r.cuerpo))
-                conSesion.value = true
-                pedir(0)
-                null
-            } else "Correo o contraseña incorrectos."
-        } catch (e: IOException) {
-            "Necesita internet para iniciar sesión."
-        }
-    }
-
-    /** Cierra la sesión en este celular. Los datos locales no se tocan. */
-    fun cerrarSesion() {
-        prefs.edit().clear().apply()
-        ultima.value = 0
-        conSesion.value = false
-    }
-
     suspend fun sincronizar() {
-        if (!configurada || !conSesion.value) return
+        if (!configurada) return
         candado.withLock {
             withContext(Dispatchers.IO) {
                 try {
+                    if (prefs.getString("refresh", null) == null) entrar()
                     val token = tokenVigente()
                     subir(token)
                     bajar(token)
@@ -98,9 +77,9 @@ class Nube(ctx: Context, private val db: BaseDatos, private val ambito: Coroutin
                     ultima.value = ahora
                     estado.value = EstadoNube.OK
                 } catch (e: SesionVencida) {
-                    // Hay que iniciar sesión otra vez; los datos locales siguen ahí
+                    // La próxima vez vuelve a entrar con la cuenta de la app
                     prefs.edit().remove("refresh").remove("access").apply()
-                    conSesion.value = false
+                    estado.value = EstadoNube.ERROR
                 } catch (e: IOException) {
                     estado.value = EstadoNube.SIN_INTERNET
                 } catch (e: Exception) {
@@ -110,7 +89,26 @@ class Nube(ctx: Context, private val db: BaseDatos, private val ambito: Coroutin
         }
     }
 
-    // ---- sesión
+    // ---- sesión: una sola cuenta, incluida en la app (nube.properties). Todos sus celulares entran con ella,
+    // así un celular nuevo baja todo sin pedir nada. Quien tenga el APK puede sacar la cuenta: no compartirlo.
+
+    private fun entrar() {
+        val cuerpo = JSONObject().put("email", correo).put("password", clave).toString()
+        val r = http("POST", "/auth/v1/token?grant_type=password", cuerpo, null)
+        if (r.codigo != 200) throw IllegalStateException("Entrar ${r.codigo}: ${r.cuerpo}")
+        guardarSesion(JSONObject(r.cuerpo))
+    }
+
+    /** Token para pedir archivos privados (las actualizaciones). Entra si hace falta. */
+    suspend fun token(): String = candado.withLock {
+        withContext(Dispatchers.IO) {
+            if (prefs.getString("refresh", null) == null) entrar()
+            tokenVigente()
+        }
+    }
+
+    val direccion get() = url
+    val llavePublica get() = llave
 
     private fun guardarSesion(o: JSONObject) {
         prefs.edit()

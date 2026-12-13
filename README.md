@@ -43,23 +43,20 @@ La base definitiva empieza vacía.
 
 ## Publicar una actualización
 
-La app revisa sola la última versión publicada en GitHub Releases del repositorio indicado en
-`gradle.properties` (`actualizaciones.repo`). Si es más nueva que la instalada, muestra
-"Hay una versión nueva" con el botón Actualizar, descarga el APK y abre el instalador de Android.
+Desde la 1.0.9 las versiones nuevas van a la carpeta privada `actualizaciones` del Storage de Supabase,
+no a GitHub (el APK lleva la cuenta de la nube y no debe quedar público). La app entra con su cuenta,
+mira el archivo `MisPrestamos-X.Y.Z.apk` con la versión más alta y, si es más nueva que la instalada,
+muestra "Hay una versión nueva" con el botón Actualizar.
 
 1. Subir `versionCode` (de uno en uno) y `versionName` en `app/build.gradle.kts`.
 2. Generar el APK: `./gradlew assembleRelease`
-3. Publicarlo (la etiqueta debe ser `v` + el `versionName`):
-
-```bash
-gh release create v1.0.1 app/build/outputs/apk/release/app-release.apk#MisPrestamos-1.0.1.apk --title "1.0.1" --notes "Qué cambió"
-```
+3. En Supabase > Storage > actualizaciones, subir el APK con el nombre `MisPrestamos-X.Y.Z.apk`.
 
 Notas:
-- El repositorio debe ser público para que la app lea las versiones sin contraseña.
 - Android solo instala la actualización si el APK está firmado con la misma llave de `../firma-android`. Guardar copia de esa carpeta.
 - Play Protect puede mostrar "Analizar app" al instalar un APK que no viene de Play Store; es un toque más.
 - Los datos se conservan al actualizar.
+- La 1.0.8 y anteriores buscan en GitHub: a la 1.0.9 hay que pasar instalando el APK a mano.
 
 ## Qué cambia respecto a la especificación
 
@@ -87,19 +84,20 @@ La especificación se tomó como guía. Lo que se decidió distinto y por qué:
 
 Todo lo demás (reglas de cálculo, filtros, "sin pagar" a los 15 días, ganancia solo al terminar de pagar, textos) sigue la especificación.
 
-## Nube (Supabase), opcional
+## Nube (Supabase)
 
-Sin configurar, la app trabaja solo en el celular. Para activar la nube:
+Proyecto `mis-prestamos` (sa-east-1). Las tablas son las de `../mis-prestamos/supabase/schema.sql` más la columna `nota`.
 
-1. Crear el proyecto y ejecutar `../mis-prestamos/supabase/schema.sql` (son las mismas tablas que usa la versión web).
-2. Crear la cuenta de la usuaria en Authentication > Users y desactivar el registro público.
-3. Copiar `nube.properties.example` como `nube.properties` y llenar `SUPABASE_URL` y `SUPABASE_ANON_KEY`.
-4. Generar el APK de nuevo. Al abrir pedirá correo y contraseña una sola vez.
+La app entra sola con **una cuenta incluida en el APK**: no hay pantalla de inicio de sesión. Así, en un celular
+nuevo basta instalar la app y abrirla con internet para que baje todos los datos.
+
+- `nube.properties` (no se sube a GitHub) lleva `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_CORREO` y `SUPABASE_CLAVE`.
+- Quien tenga el APK puede sacar esa cuenta y ver los datos: entregar el APK solo a la usuaria y mantener el repositorio privado.
+- Si se cambia la contraseña de esa cuenta, los APK ya instalados dejan de sincronizar y de recibir actualizaciones:
+  hay que instalar a mano un APK con la contraseña nueva.
 
 La sincronización sube los cambios pendientes y baja los de la nube al abrir, al volver el internet,
 cada 2 minutos y después de cada cambio.
-
-**Pendiente de probar:** la sincronización está escrita pero no se ha probado contra un proyecto Supabase real.
 
 ## Cambio en la nube desde la versión 1.0.1
 

@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -72,7 +71,6 @@ fun Ajustes(vm: AppVM, libro: Libro, avisos: SnackbarHostState) {
     val ultima by vm.nube.ultima.collectAsStateWithLifecycle()
     val pendientes by vm.pendientes.collectAsStateWithLifecycle()
     var recuperando by remember { mutableStateOf<String?>(null) }
-    var cerrando by remember { mutableStateOf(false) }
     var sincronizando by remember { mutableStateOf(false) }
 
     val guardarArchivo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { destino ->
@@ -213,11 +211,6 @@ fun Ajustes(vm: AppVM, libro: Libro, avisos: SnackbarHostState) {
                             else "Toque para buscar una versión nueva.",
                         ) { vm.buscarActualizacion(aMano = true) }
                     }
-                    if (vm.nube.configurada) add {
-                        FilaAjuste(Icons.AutoMirrored.Filled.Logout, c.surfaceContainerHighest, c.onSurface, "Cerrar sesión", null) {
-                            if (pendientes > 0) vm.avisar("Primero conéctese a internet para subir los cambios.") else cerrando = true
-                        }
-                    }
                 })
             }
         }
@@ -251,16 +244,6 @@ fun Ajustes(vm: AppVM, libro: Libro, avisos: SnackbarHostState) {
                 }) { Text("Sí, recuperar") }
             },
             dismissButton = { TextButton(onClick = { recuperando = null }) { Text("No") } },
-        )
-    }
-
-    if (cerrando) {
-        AlertDialog(
-            onDismissRequest = { cerrando = false },
-            title = { Text("¿Cerrar sesión?") },
-            text = { Text("Se cerrará la sesión en este celular. Sus datos siguen guardados en la nube.") },
-            confirmButton = { TextButton(onClick = { cerrando = false; vm.nube.cerrarSesion() }) { Text("Sí, cerrar") } },
-            dismissButton = { TextButton(onClick = { cerrando = false }) { Text("No") } },
         )
     }
 }

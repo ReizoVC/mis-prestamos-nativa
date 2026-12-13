@@ -18,13 +18,6 @@ val almacen = File(carpetaFirma, "mis-prestamos.keystore")
 val claveFirma = leer(File(carpetaFirma, "clave.env")).getProperty("MIS_PRESTAMOS_KEYSTORE_PASS")
 val hayFirma = almacen.exists() && !claveFirma.isNullOrBlank()
 
-// Actualizaciones: la app mira la última versión publicada en este repositorio de GitHub (debe ser público).
-// -PpruebaActualizacion=http://... apunta a un servidor local, solo para probar el flujo.
-val repoActualizaciones = (findProperty("actualizaciones.repo") as String?).orEmpty().trim()
-val fuentePrueba = findProperty("pruebaActualizacion") as String?
-val fuenteActualizaciones = fuentePrueba
-    ?: if (repoActualizaciones.isNotEmpty()) "https://api.github.com/repos/$repoActualizaciones/releases/latest" else ""
-
 android {
     namespace = "pe.reizo.prestamos"
     compileSdk = 36
@@ -34,16 +27,18 @@ android {
         minSdk = 26
         targetSdk = 36
         // Para publicar: subir los dos. versionCode siempre aumenta de uno en uno.
-        versionCode = (findProperty("vc") as String?)?.toInt() ?: 9
-        versionName = (findProperty("vn") as String?) ?: "1.0.8"
-        buildConfigField("String", "ACTUALIZACIONES_URL", "\"$fuenteActualizaciones\"")
-        manifestPlaceholders["textoClaro"] = (fuentePrueba != null).toString()
+        versionCode = (findProperty("vc") as String?)?.toInt() ?: 10
+        versionName = (findProperty("vn") as String?) ?: "1.0.9"
+        manifestPlaceholders["textoClaro"] = "false"
         // MODO DESARROLLO: mientras sea true la app NO guarda nada. Los datos viven en memoria,
         // arrancan con los clientes de ejemplo y se pierden al cerrar. Tampoco se conecta a la nube.
         // Poner en false cuando se conecte la base de datos definitiva.
         buildConfigField("boolean", "MODO_DESARROLLO", "false")
         buildConfigField("String", "SUPABASE_URL", "\"${nube.getProperty("SUPABASE_URL", "").trim()}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${nube.getProperty("SUPABASE_ANON_KEY", "").trim()}\"")
+        // La cuenta con la que entra la app. Va dentro del APK: no compartir el APK fuera de la usuaria.
+        buildConfigField("String", "SUPABASE_CORREO", "\"${nube.getProperty("SUPABASE_CORREO", "").trim()}\"")
+        buildConfigField("String", "SUPABASE_CLAVE", "\"${nube.getProperty("SUPABASE_CLAVE", "")}\"")
     }
 
     signingConfigs {

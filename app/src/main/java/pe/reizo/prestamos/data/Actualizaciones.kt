@@ -5,7 +5,7 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import org.json.JSONArray
 import pe.reizo.prestamos.BuildConfig
 import pe.reizo.prestamos.core.esVersionMasNueva
 import java.io.File
@@ -16,37 +16,43 @@ import java.net.URL
 class Novedad(val version: String, val url: String)
 
 /**
- * Actualizaciones fuera de Play Store: la app mira la última versión publicada en GitHub Releases,
- * descarga el APK y se lo entrega al instalador de Android. Android solo acepta instalarlo encima
- * si está firmado con la misma llave, así que un APK ajeno no puede reemplazar la app.
+ * Actualizaciones fuera de Play Store: los APK nuevos se suben a la carpeta privada "actualizaciones" de la nube
+ * (Supabase Storage) con el nombre MisPrestamos-X.Y.Z.apk. Solo la cuenta de la app puede verlos.
+ * La app descarga el más nuevo y se lo entrega al instalador de Android, que solo lo acepta encima
+ * si está firmado con la misma llave.
  */
 object Actualizaciones {
-    val activas = BuildConfig.ACTUALIZACIONES_URL.isNotEmpty()
+    private val nombre = Regex("""MisPrestamos-(\d+(?:\.\d+)*)\.apk""")
 
-    private fun abrir(direccion: String): HttpURLConnection =
+    private fun abrir(direccion: String, nube: Nube, token: String): HttpURLConnection =
         (URL(direccion).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
-            setRequestProperty("User-Agent", "app-android")
-            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("apikey", nube.llavePublica)
+            setRequestProperty("Authorization", "Bearer $token")
         }
 
     /** Devuelve la versión publicada si es más nueva que la instalada. Sin internet o sin versiones: null. */
-    suspend fun buscar(): Novedad? = withContext(Dispatchers.IO) {
-        if (!activas) return@withContext null
+    suspend fun buscar(nube: Nube): Novedad? = withContext(Dispatchers.IO) {
+        if (!nube.configurada) return@withContext null
         try {
-            val c = abrir(BuildConfig.ACTUALIZACIONES_URL)
+            val c = abrir("${nube.direccion}/storage/v1/object/list/actualizaciones", nube, nube.token())
             try {
+                c.requestMethod = "POST"
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json")
+                c.outputStream.use { it.write("""{"prefix":"","limit":1000}""".toByteArray()) }
                 if (c.responseCode != 200) return@withContext null
-                val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-                val version = o.getString("tag_name").trimStart('v', 'V')
-                if (!esVersionMasNueva(version, BuildConfig.VERSION_NAME)) return@withContext null
-                val archivos = o.getJSONArray("assets")
-                for (i in 0 until archivos.length()) {
-                    val a = archivos.getJSONObject(i)
-                    if (a.getString("name").endsWith(".apk")) return@withContext Novedad(version, a.getString("browser_download_url"))
+                val lista = JSONArray(c.inputStream.bufferedReader().use { it.readText() })
+                var mejor: Pair<String, String>? = null
+                for (i in 0 until lista.length()) {
+                    val archivo = lista.getJSONObject(i).getString("name")
+                    val version = nombre.matchEntire(archivo)?.groupValues?.get(1) ?: continue
+                    if (esVersionMasNueva(version, mejor?.first ?: BuildConfig.VERSION_NAME)) mejor = version to archivo
                 }
-                null
+                mejor?.let { (version, archivo) ->
+                    Novedad(version, "${nube.direccion}/storage/v1/object/authenticated/actualizaciones/$archivo")
+                }
             } finally {
                 c.disconnect()
             }
@@ -56,10 +62,10 @@ object Actualizaciones {
     }
 
     /** Descarga el APK a la carpeta temporal de la app. `avance` va de 0 a 1. */
-    suspend fun descargar(ctx: Context, novedad: Novedad, avance: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+    suspend fun descargar(ctx: Context, nube: Nube, novedad: Novedad, avance: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val carpeta = File(ctx.cacheDir, "actualizacion").apply { mkdirs() }
         val destino = File(carpeta, "mis-prestamos.apk")
-        val c = abrir(novedad.url)
+        val c = abrir(novedad.url, nube, nube.token())
         try {
             if (c.responseCode != 200) throw IOException("Descarga: ${c.responseCode}")
             val total = c.contentLengthLong

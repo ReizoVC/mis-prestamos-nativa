@@ -38,12 +38,10 @@ import pe.reizo.prestamos.core.Libro
 @Composable
 fun App(vm: AppVM, pedirDesbloqueo: () -> Unit) {
     val libro by vm.libro.collectAsStateWithLifecycle()
-    val conSesion by vm.nube.conSesion.collectAsStateWithLifecycle()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val datos = libro
         when {
             vm.bloqueado -> Bloqueo(pedirDesbloqueo)
-            vm.nube.configurada && !conSesion -> InicioSesion(vm)
             datos != null -> Navegacion(vm, datos)
         }
     }
@@ -221,46 +219,5 @@ private fun Bloqueo(pedir: () -> Unit) {
         )
         Spacer(Modifier.height(32.dp))
         Button(onClick = pedir, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text("Entrar") }
-    }
-}
-
-/** Solo aparece si la nube está configurada. La cuenta la crea el administrador; aquí no hay registro. */
-@Composable
-private fun InicioSesion(vm: AppVM) {
-    var correo by rememberSaveable { mutableStateOf("") }
-    var clave by rememberSaveable { mutableStateOf("") }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
-    var entrando by remember { mutableStateOf(false) }
-    val ambito = rememberCoroutineScope()
-    Column(
-        Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-    ) {
-        Text("Iniciar sesión", style = MaterialTheme.typography.headlineMedium)
-        Text("Solo se hace una vez. Así sus datos quedan guardados también en la nube.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(
-            value = correo, onValueChange = { correo = it; error = null },
-            label = { Text("Correo") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-        )
-        OutlinedTextField(
-            value = clave, onValueChange = { clave = it; error = null },
-            label = { Text("Contraseña") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            isError = error != null,
-            supportingText = error?.let { { Text(it) } },
-        )
-        Button(
-            onClick = {
-                entrando = true
-                ambito.launch {
-                    error = vm.nube.iniciarSesion(correo, clave)
-                    entrando = false
-                }
-            },
-            enabled = !entrando && correo.isNotBlank() && clave.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
-        ) { Text(if (entrando) "Entrando…" else "Entrar") }
     }
 }

@@ -141,10 +141,10 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     /** Mira si hay versión nueva. Sola, como mucho cada 30 minutos; `aMano` es el botón de Ajustes. */
     fun buscarActualizacion(aMano: Boolean = false) {
         val ahoraMs = System.currentTimeMillis()
-        if (!Actualizaciones.activas || (!aMano && ahoraMs - revisadoEn < 30 * 60_000)) return
+        if (!nube.configurada || (!aMano && ahoraMs - revisadoEn < 30 * 60_000)) return
         revisadoEn = ahoraMs
         viewModelScope.launch {
-            novedad = Actualizaciones.buscar()
+            novedad = Actualizaciones.buscar(nube)
             if (aMano && novedad == null) avisar("Ya tiene la última versión")
         }
     }
@@ -155,7 +155,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         descarga = 0f
         viewModelScope.launch {
             try {
-                val apk = Actualizaciones.descargar(getApplication(), n) { descarga = it }
+                val apk = Actualizaciones.descargar(getApplication(), nube, n) { descarga = it }
                 Actualizaciones.instalar(getApplication(), apk)
             } catch (e: Exception) {
                 avisar("No se pudo descargar. Revise su internet.")
